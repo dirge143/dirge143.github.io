@@ -1,0 +1,649 @@
+<!DOCTYPE html><html lang="zh-CN" data-theme="light"><head><meta charset="UTF-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"><title>把宝塔面板藏进 VPN：用 WireGuard 搭一个只有自己能进的运维入口 | 曦辰Celestiawn</title><meta name="author" content="曦辰"><meta name="copyright" content="曦辰"><meta name="format-detection" content="telephone=no"><meta name="theme-color" content="#ffffff"><meta name="description" content="用 WireGuard 给宝塔面板、SSH 和数据库加一道网络层门禁：公网只剩一个 UDP 端口，面板不再暴露。本文从原理、Ubuntu 部署、客户端导入到防火墙收口、生产加固和踩坑排查，手把手带你搭一套。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="把宝塔面板藏进 VPN：用 WireGuard 搭一个只有自己能进的运维入口">
+<meta property="og:url" content="https://143wange.top/2026/12/25/WireGuard%E5%AE%9D%E5%A1%94%E9%9D%A2%E6%9D%BF%E9%9A%90%E8%97%8F%E5%85%AC%E7%BD%91%E5%85%A5%E5%8F%A3/index.html">
+<meta property="og:site_name" content="曦辰Celestiawn">
+<meta property="og:description" content="用 WireGuard 给宝塔面板、SSH 和数据库加一道网络层门禁：公网只剩一个 UDP 端口，面板不再暴露。本文从原理、Ubuntu 部署、客户端导入到防火墙收口、生产加固和踩坑排查，手把手带你搭一套。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://143wange.top/img/post/wireguard-cover.png">
+<meta property="article:published_time" content="2026-12-25T11:05:00.000Z">
+<meta property="article:modified_time" content="2026-12-25T11:00:30.835Z">
+<meta property="article:author" content="曦辰">
+<meta property="article:tag" content="WireGuard">
+<meta property="article:tag" content="VPN">
+<meta property="article:tag" content="宝塔面板">
+<meta property="article:tag" content="Ubuntu">
+<meta property="article:tag" content="服务器安全">
+<meta property="article:tag" content="运维安全">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://143wange.top/img/post/wireguard-cover.png"><link rel="shortcut icon" href="/img/favicon.jpg"><link rel="canonical" href="https://143wange.top/2026/12/25/WireGuard%E5%AE%9D%E5%A1%94%E9%9D%A2%E6%9D%BF%E9%9A%90%E8%97%8F%E5%85%AC%E7%BD%91%E5%85%A5%E5%8F%A3/"><link rel="preconnect" href="//cdn.jsdelivr.net"/><link rel="preconnect" href="//busuanzi.ibruce.info"/><link rel="stylesheet" href="/css/index.css"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free/css/all.min.css" media="print" onload="this.media='all'"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fancyapps/ui/dist/fancybox.min.css" media="print" onload="this.media='all'"><script>const GLOBAL_CONFIG = { 
+  root: '/',
+  algolia: undefined,
+  localSearch: {"path":"/search.xml","preload":false,"languages":{"hits_empty":"找不到您查询的内容：${query}"}},
+  translate: undefined,
+  noticeOutdate: undefined,
+  highlight: {"plugin":"highlighjs","highlightCopy":true,"highlightLang":true,"highlightHeightLimit":false},
+  copy: {
+    success: '复制成功',
+    error: '复制错误',
+    noSupport: '浏览器不支持'
+  },
+  relativeDate: {
+    homepage: false,
+    post: false
+  },
+  runtime: '天',
+  date_suffix: {
+    just: '刚刚',
+    min: '分钟前',
+    hour: '小时前',
+    day: '天前',
+    month: '个月前'
+  },
+  copyright: undefined,
+  lightbox: 'fancybox',
+  Snackbar: undefined,
+  source: {
+    justifiedGallery: {
+      js: 'https://cdn.jsdelivr.net/npm/flickr-justified-gallery/dist/fjGallery.min.js',
+      css: 'https://cdn.jsdelivr.net/npm/flickr-justified-gallery/dist/fjGallery.min.css'
+    }
+  },
+  isPhotoFigcaption: false,
+  islazyload: false,
+  isAnchor: false
+}</script><script id="config-diff">var GLOBAL_CONFIG_SITE = {
+  title: '把宝塔面板藏进 VPN：用 WireGuard 搭一个只有自己能进的运维入口',
+  isPost: true,
+  isHome: false,
+  isHighlightShrink: false,
+  isToc: true,
+  postUpdate: '2026-12-25 19:00:30'
+}</script><noscript><style type="text/css">
+  #nav {
+    opacity: 1
+  }
+  .justified-gallery img {
+    opacity: 1
+  }
+
+  #recent-posts time,
+  #post-meta time {
+    display: inline !important
+  }
+</style></noscript><script>(win=>{
+    win.saveToLocal = {
+      set: function setWithExpiry(key, value, ttl) {
+        if (ttl === 0) return
+        const now = new Date()
+        const expiryDay = ttl * 86400000
+        const item = {
+          value: value,
+          expiry: now.getTime() + expiryDay,
+        }
+        localStorage.setItem(key, JSON.stringify(item))
+      },
+
+      get: function getWithExpiry(key) {
+        const itemStr = localStorage.getItem(key)
+
+        if (!itemStr) {
+          return undefined
+        }
+        const item = JSON.parse(itemStr)
+        const now = new Date()
+
+        if (now.getTime() > item.expiry) {
+          localStorage.removeItem(key)
+          return undefined
+        }
+        return item.value
+      }
+    }
+  
+    win.getScript = url => new Promise((resolve, reject) => {
+      const script = document.createElement('script')
+      script.src = url
+      script.async = true
+      script.onerror = reject
+      script.onload = script.onreadystatechange = function() {
+        const loadState = this.readyState
+        if (loadState && loadState !== 'loaded' && loadState !== 'complete') return
+        script.onload = script.onreadystatechange = null
+        resolve()
+      }
+      document.head.appendChild(script)
+    })
+  
+      win.activateDarkMode = function () {
+        document.documentElement.setAttribute('data-theme', 'dark')
+        if (document.querySelector('meta[name="theme-color"]') !== null) {
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0d0d0d')
+        }
+      }
+      win.activateLightMode = function () {
+        document.documentElement.setAttribute('data-theme', 'light')
+        if (document.querySelector('meta[name="theme-color"]') !== null) {
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#ffffff')
+        }
+      }
+      const t = saveToLocal.get('theme')
+    
+          if (t === 'dark') activateDarkMode()
+          else if (t === 'light') activateLightMode()
+        
+      const asideStatus = saveToLocal.get('aside-status')
+      if (asideStatus !== undefined) {
+        if (asideStatus === 'hide') {
+          document.documentElement.classList.add('hide-aside')
+        } else {
+          document.documentElement.classList.remove('hide-aside')
+        }
+      }
+    
+    const detectApple = () => {
+      if(/iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent)){
+        document.documentElement.classList.add('apple')
+      }
+    }
+    detectApple()
+    })(window)</script><meta name="generator" content="Hexo 6.3.0"></head><body><div id="web_bg"></div><div id="sidebar"><div id="menu-mask"></div><div id="sidebar-menus"><div class="avatar-img is-center"><img src="/img/favicon.jpg" onerror="onerror=null;src='/img/friend_404.gif'" alt="avatar"/></div><div class="sidebar-site-data site-data is-center"><a href="/archives/"><div class="headline">文章</div><div class="length-num">33</div></a><a href="/tags/"><div class="headline">标签</div><div class="length-num">40</div></a><a href="/categories/"><div class="headline">分类</div><div class="length-num">5</div></a></div><hr/><div class="menus_items"><div class="menus_item"><a class="site-page" href="/"><i class="fa-fw fas fa-home"></i><span> 首页</span></a></div><div class="menus_item"><a class="site-page" href="/archives/"><i class="fa-fw fas fa-archive"></i><span> 时间轴</span></a></div><div class="menus_item"><a class="site-page" href="/tags/"><i class="fa-fw fas fa-tags"></i><span> 标签</span></a></div><div class="menus_item"><a class="site-page" href="/categories/"><i class="fa-fw fas fa-folder-open"></i><span> 分类</span></a></div><div class="menus_item"><a class="site-page group" href="javascript:void(0);"><i class="fa-fw fa fa-heartbeat"></i><span> 娱乐</span><i class="fas fa-chevron-down"></i></a><ul class="menus_item_child"><li><a class="site-page child" href="/music/"><i class="fa-fw fas fa-music"></i><span> 音乐</span></a></li><li><a class="site-page child" href="/Gallery/"><i class="fa-fw fas fa-images"></i><span> 照片</span></a></li><li><a class="site-page child" href="/movies/"><i class="fa-fw fas fa-video"></i><span> 电影</span></a></li></ul></div><div class="menus_item"><a class="site-page" href="/link/"><i class="fa-fw fas fa-link"></i><span> 友链</span></a></div><div class="menus_item"><a class="site-page" href="/about/"><i class="fa-fw fas fa-heart"></i><span> 关于</span></a></div></div></div></div><div class="post" id="body-wrap"><header class="post-bg" id="page-header" style="background-image: url('/img/post/wireguard-cover.png')"><nav id="nav"><span id="blog_name"><a id="site-name" href="/">曦辰Celestiawn</a></span><div id="menus"><div id="search-button"><a class="site-page social-icon search"><i class="fas fa-search fa-fw"></i><span> 搜索</span></a></div><div class="menus_items"><div class="menus_item"><a class="site-page" href="/"><i class="fa-fw fas fa-home"></i><span> 首页</span></a></div><div class="menus_item"><a class="site-page" href="/archives/"><i class="fa-fw fas fa-archive"></i><span> 时间轴</span></a></div><div class="menus_item"><a class="site-page" href="/tags/"><i class="fa-fw fas fa-tags"></i><span> 标签</span></a></div><div class="menus_item"><a class="site-page" href="/categories/"><i class="fa-fw fas fa-folder-open"></i><span> 分类</span></a></div><div class="menus_item"><a class="site-page group" href="javascript:void(0);"><i class="fa-fw fa fa-heartbeat"></i><span> 娱乐</span><i class="fas fa-chevron-down"></i></a><ul class="menus_item_child"><li><a class="site-page child" href="/music/"><i class="fa-fw fas fa-music"></i><span> 音乐</span></a></li><li><a class="site-page child" href="/Gallery/"><i class="fa-fw fas fa-images"></i><span> 照片</span></a></li><li><a class="site-page child" href="/movies/"><i class="fa-fw fas fa-video"></i><span> 电影</span></a></li></ul></div><div class="menus_item"><a class="site-page" href="/link/"><i class="fa-fw fas fa-link"></i><span> 友链</span></a></div><div class="menus_item"><a class="site-page" href="/about/"><i class="fa-fw fas fa-heart"></i><span> 关于</span></a></div></div><div id="toggle-menu"><a class="site-page"><i class="fas fa-bars fa-fw"></i></a></div></div></nav><div id="post-info"><h1 class="post-title">把宝塔面板藏进 VPN：用 WireGuard 搭一个只有自己能进的运维入口</h1><div id="post-meta"><div class="meta-firstline"><span class="post-meta-date"><i class="far fa-calendar-alt fa-fw post-meta-icon"></i><span class="post-meta-label">发表于</span><time class="post-meta-date-created" datetime="2026-12-25T11:05:00.000Z" title="发表于 2026-12-25 19:05:00">2026-12-25</time><span class="post-meta-separator">|</span><i class="fas fa-history fa-fw post-meta-icon"></i><span class="post-meta-label">更新于</span><time class="post-meta-date-updated" datetime="2026-12-25T11:00:30.835Z" title="更新于 2026-12-25 19:00:30">2026-12-25</time></span><span class="post-meta-categories"><span class="post-meta-separator">|</span><i class="fas fa-inbox fa-fw post-meta-icon"></i><a class="post-meta-categories" href="/categories/%E8%BF%90%E7%BB%B4%E9%83%A8%E7%BD%B2/">运维部署</a></span></div><div class="meta-secondline"><span class="post-meta-separator">|</span><span class="post-meta-pv-cv" id="" data-flag-title="把宝塔面板藏进 VPN：用 WireGuard 搭一个只有自己能进的运维入口"><i class="far fa-eye fa-fw post-meta-icon"></i><span class="post-meta-label">阅读量:</span><span id="busuanzi_value_page_pv"><i class="fa-solid fa-spinner fa-spin"></i></span></span></div></div></div></header><main class="layout" id="content-inner"><div id="post"><article class="post-content" id="article-container"><h1 id="把宝塔面板藏进-VPN：用-WireGuard-搭一个只有自己能进的运维入口"><a href="#把宝塔面板藏进-VPN：用-WireGuard-搭一个只有自己能进的运维入口" class="headerlink" title="把宝塔面板藏进 VPN：用 WireGuard 搭一个只有自己能进的运维入口"></a>把宝塔面板藏进 VPN：用 WireGuard 搭一个只有自己能进的运维入口</h1><blockquote>
+<p>公网上的 <code>8888</code>，就像挂在大门口的一把钥匙。<br>这篇记录了我在 Ubuntu 上用 WireGuard 把宝塔面板、SSH 和数据库全部收进私有网络的全过程——从原理、部署、踩坑到上线前的加固清单，适合第一次接触 WireGuard 的运维和开发者照着做。</p>
+</blockquote>
+<hr>
+<h2 id="一、缘起：为什么我要给宝塔“关门”"><a href="#一、缘起：为什么我要给宝塔“关门”" class="headerlink" title="一、缘起：为什么我要给宝塔“关门”"></a>一、缘起：为什么我要给宝塔“关门”</h2><p>用过宝塔的人大概都有过这样的体验：面板装好，浏览器输入 <code>公网IP:8888</code>，输账号密码，完事。方便是真方便，但每次看到公网上的端口扫描记录，心里都会咯噔一下——<strong>默认端口、常见路径、通用弱口令，每天都有机器人在试</strong>。再算上 SSH 的 22、数据库的 3306、Redis 的 6379，一台业务服务器对公网暴露的管理面，远比我们以为的多。</p>
+<p>后来我发现，有人是这么做的：宝塔面板的公网端口直接关掉，<strong>先用 VPN 拨进服务器所在的私有网络，然后通过内网地址访问面板</strong>。当时我的第一反应是“至于吗”，但慢慢想明白了——这不是把 VPN 当“翻墙工具”，而是把管理后台从公网撤下来，只留一条自己认证过的加密通道。</p>
+<p>这个思路在安全圈有个更正式的说法：<strong>网络层先认证一次，再谈应用层认证</strong>。宝塔的密码是第二道门，VPN 密钥就是第一道门。攻击者连第一道门都摸不到，面板的 0day、弱口令、爆破，对他来说都不存在。</p>
+<p>于是就有了这篇文章：我在一台 Ubuntu 服务器上用 WireGuard 把这件事落地，并补上了生产环境真正需要注意的细节。</p>
+<hr>
+<h2 id="二、搭完之后是什么样"><a href="#二、搭完之后是什么样" class="headerlink" title="二、搭完之后是什么样"></a>二、搭完之后是什么样</h2><p>先看结果：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br></pre></td><td class="code"><pre><span class="line">你的电脑 / 手机（WireGuard 客户端）</span><br><span class="line">        │</span><br><span class="line">        │  UDP 51820，全程加密的 WireGuard 隧道</span><br><span class="line">        ▼</span><br><span class="line">┌──────────────────────────── 云服务器 ────────────────────────────┐</span><br><span class="line">│  wg0 虚拟网卡：10.88.77.1/24                                    │</span><br><span class="line">│                                                                  │</span><br><span class="line">│  宝塔面板 :8888       ← 只允许从 wg0 进来                        │</span><br><span class="line">│  SSH      :22         ← 只允许从 wg0 进来                        │</span><br><span class="line">│  数据库 / Redis       ← 只监听 127.0.0.1 或只允许 wg0            │</span><br><span class="line">│  网站     :80 / :443  ← 如果对外提供网站，保留公网访问（可选）   │</span><br><span class="line">└──────────────────────────────────────────────────────────────────┘</span><br><span class="line"></span><br><span class="line">公网入站只剩：</span><br><span class="line">  UDP 51820           WireGuard</span><br><span class="line">  TCP 80、443         网站（这台机器不对外做网站就一个都不用开）</span><br></pre></td></tr></table></figure>
+
+<p>连上 VPN 后，你的电脑会拿到一个虚拟内网 IP（比如 <code>10.88.77.2</code>），访问 <code>10.88.77.1:8888</code> 就像访问同一间办公室的内网机器一样。面板、SSH、数据库全部从公网“消失”。</p>
+<p><strong>成本：0 元</strong>，只花本来就要花的服务器钱。WireGuard 本身开源、免费，不需要额外服务，也不用域名。</p>
+<hr>
+<h2 id="三、为什么选-WireGuard"><a href="#三、为什么选-WireGuard" class="headerlink" title="三、为什么选 WireGuard"></a>三、为什么选 WireGuard</h2><p>能实现“先连私有网络再访问面板”的方案其实不少，我选 WireGuard 的原因很直接：</p>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>优点</th>
+<th>我觉得的缺点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>WireGuard</strong></td>
+<td>开源、内核态、性能好；配置就一个文本文件；不依赖第三方</td>
+<td>纯 UDP；要自己管密钥和防火墙；静态配置适合小团队</td>
+</tr>
+<tr>
+<td>OpenVPN</td>
+<td>成熟、支持 TCP 443</td>
+<td>配置重、证书体系复杂、性能一般</td>
+</tr>
+<tr>
+<td>Tailscale</td>
+<td>免公网 IP、打洞方便、有账号和 ACL</td>
+<td>依赖商业控制面，免费档有限制，国内连接质量看网络</td>
+</tr>
+<tr>
+<td>Cloudflare Tunnel</td>
+<td>服务器零入站端口，自带 SSO</td>
+<td>依赖域名和 Cloudflare，流量过 CF，国内速度不稳定</td>
+</tr>
+</tbody></table>
+<p>我的场景很简单：<strong>一台或几台 VPS、几个固定运维、要完全自己掌控</strong>。WireGuard 正好是最小、最透明的那把锤子。</p>
+<blockquote>
+<p>多说一句：这里的 VPN 不是“翻墙 VPN”，方向是你主动拨到自己的服务器，只把管理流量送进隧道，其他上网流量照常走本地。它不是用来隐藏你身份的。</p>
+</blockquote>
+<hr>
+<h2 id="四、动手前，先弄懂几个词"><a href="#四、动手前，先弄懂几个词" class="headerlink" title="四、动手前，先弄懂几个词"></a>四、动手前，先弄懂几个词</h2><p>第一次看 WireGuard 配置，最容易懵的是 <code>wg0</code>、<code>Peer</code>、<code>AllowedIPs</code>。先用几分钟把概念理清，后面命令就不玄乎了。</p>
+<table>
+<thead>
+<tr>
+<th>名词</th>
+<th>是什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>WireGuard</strong></td>
+<td>一个开源 VPN 协议&#x2F;软件，负责在你和服务器之间建加密隧道</td>
+</tr>
+<tr>
+<td><strong><code>wg0</code></strong></td>
+<td>WireGuard 在系统里创建的<strong>虚拟网卡名</strong>，和 <code>eth0</code>、<code>ens33</code> 一样，只是名字。不是协议字段，也不是账号</td>
+</tr>
+<tr>
+<td><strong>密钥对</strong></td>
+<td>每个参与方一对：私钥自己留着，公钥给对方。<strong>私钥 &#x3D; 密码，绝不外传</strong></td>
+</tr>
+<tr>
+<td><strong>Peer（对端）</strong></td>
+<td>配置里一段 <code>[Peer]</code>，代表一个被允许接入的设备。每台电脑&#x2F;手机一段</td>
+</tr>
+<tr>
+<td><strong><code>Endpoint</code></strong></td>
+<td>客户端要连的服务器地址：公网 IP + UDP 端口，例如 <code>1.2.3.4:51820</code></td>
+</tr>
+<tr>
+<td><strong><code>AllowedIPs</code></strong></td>
+<td>两端含义不同，下面专门讲</td>
+</tr>
+<tr>
+<td><strong>握手</strong></td>
+<td>验证公钥、协商会话密钥的过程。<code>wg show</code> 里看 <code>latest handshake</code></td>
+</tr>
+<tr>
+<td><strong><code>wg-quick</code></strong></td>
+<td>读取配置、自动建网卡、配 IP、加路由的命令</td>
+</tr>
+<tr>
+<td><strong><code>wg-quick@wg0</code></strong></td>
+<td>systemd 的服务模板，<code>@</code> 后面的 <code>wg0</code> 就是配置文件名</td>
+</tr>
+<tr>
+<td><strong>云安全组</strong></td>
+<td>云厂商在服务器外面的那层防火墙</td>
+</tr>
+<tr>
+<td><strong><code>ufw</code></strong></td>
+<td>Ubuntu 自带的系统防火墙命令</td>
+</tr>
+</tbody></table>
+<h3 id="最容易搞混的-AllowedIPs"><a href="#最容易搞混的-AllowedIPs" class="headerlink" title="最容易搞混的 AllowedIPs"></a>最容易搞混的 AllowedIPs</h3><p>记住两句话就够了：</p>
+<ul>
+<li><strong>在服务端每个 <code>[Peer]</code> 里</strong>：这个客户端<strong>可以用哪个源 IP</strong>。所以写单个地址，比如 <code>10.88.77.2/32</code>，不能写重，更不能写 <code>0.0.0.0/0</code>。</li>
+<li><strong>在客户端配置里</strong>：哪些<strong>目标网段</strong>要送进隧道。写 <code>10.88.77.0/24</code> 表示只访问 <code>10.88.77.x</code> 的流量走 VPN，日常上网还是走本地宽带。这叫<strong>分流（split tunnel）</strong>。</li>
+</ul>
+<blockquote>
+<p><code>/24</code> 代表一个网段（<code>10.88.77.0</code> ~ <code>10.88.77.255</code>），<code>/32</code> 代表只有某一个 IP。</p>
+</blockquote>
+<p>还有 <code>wg0</code>：**文件名叫 <code>wg0.conf</code>，网卡就叫 <code>wg0</code>；改成 <code>vpn.conf</code>，网卡就叫 <code>vpn</code>**，后面所有引用都要跟着改。名字本身随便起，最长 15 个字符。</p>
+<h3 id="本文的约定"><a href="#本文的约定" class="headerlink" title="本文的约定"></a>本文的约定</h3><ul>
+<li>VPN 网段：<code>10.88.77.0/24</code>（示例值，<strong>要避开你电脑&#x2F;手机当前所在局域网的网段</strong>，否则路由会冲突）</li>
+<li>服务端 VPN 地址：<code>10.88.77.1</code></li>
+<li>第 1 台客户端：<code>10.88.77.2</code>，第 2 台 <code>.3</code>，以此类推</li>
+<li>WireGuard 端口：<code>UDP 51820</code></li>
+<li>宝塔面板端口：<code>8888</code>（<strong>以实际为准，看到 8888 就替换</strong>）</li>
+</ul>
+<hr>
+<h2 id="五、先别急着敲命令：准备与顺序"><a href="#五、先别急着敲命令：准备与顺序" class="headerlink" title="五、先别急着敲命令：准备与顺序"></a>五、先别急着敲命令：准备与顺序</h2><p>动手前确认这几件事：</p>
+<ol>
+<li>Ubuntu <strong>22.04 或 24.04</strong>，内核自带 WireGuard，能少踩很多坑。</li>
+<li>知道服务器公网 IP、宝塔面板实际端口和安全入口、SSH 端口。</li>
+<li><strong>确认云厂商的 VNC&#x2F;网页控制台能登录，并实际打开看一眼</strong>。后面关了公网 SSH，这就是唯一救命通道。</li>
+<li>记录当前云安全组规则和 <code>ufw status verbose</code>，最好截图；先给服务器打个快照。</li>
+<li><strong>保留一个已登录的 SSH 窗口不要关</strong>，验证都用新开的窗口。</li>
+</ol>
+<blockquote>
+<p>新手最容易翻车的顺序：VPN 还没配通，先把面板和 SSH 关死了。<br>正确顺序是：<strong>先把 VPN 配通并用 VPN 访问成功 → 再删公网入口</strong>。</p>
+</blockquote>
+<hr>
+<h2 id="六、开始部署"><a href="#六、开始部署" class="headerlink" title="六、开始部署"></a>六、开始部署</h2><blockquote>
+<p>下文从 <code>sudo -i</code> 开始都在 root shell 里执行，就不用每条都加 <code>sudo</code> 了。</p>
+</blockquote>
+<h3 id="第-1-步：安装软件"><a href="#第-1-步：安装软件" class="headerlink" title="第 1 步：安装软件"></a>第 1 步：安装软件</h3><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">sudo apt update</span><br><span class="line">sudo apt install -y wireguard qrencode</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><code>apt update</code>：刷新软件源索引，不升级已装的软件。</li>
+<li><code>wireguard</code>：包含 <code>wg</code>、<code>wg-quick</code> 和内核模块依赖。</li>
+<li><code>qrencode</code>：把客户端配置生成二维码，手机扫码用，不需要可以去掉。</li>
+<li><code>-y</code>：自动确认安装。</li>
+</ul>
+<p>验证一下：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">wg --version</span><br><span class="line">modprobe wireguard</span><br><span class="line">lsmod | grep wireguard</span><br></pre></td></tr></table></figure>
+
+<p><code>modprobe</code> 是手动加载一次内核模块，通常创建接口时会自动加载；<code>lsmod | grep</code> 能看到 <code>wireguard</code> 一行就说明模块正常。</p>
+<h3 id="第-2-步：生成密钥"><a href="#第-2-步：生成密钥" class="headerlink" title="第 2 步：生成密钥"></a>第 2 步：生成密钥</h3><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">sudo -i</span><br><span class="line"><span class="built_in">umask</span> 077</span><br><span class="line"><span class="built_in">mkdir</span> -p /etc/wireguard</span><br><span class="line"><span class="built_in">chmod</span> 700 /etc/wireguard</span><br><span class="line"><span class="built_in">cd</span> /etc/wireguard</span><br><span class="line"></span><br><span class="line">wg genkey &gt; server.key</span><br><span class="line">wg pubkey &lt; server.key &gt; server.pub</span><br><span class="line"><span class="built_in">cat</span> server.pub</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><code>umask 077</code>：让<strong>之后新建的文件</strong>只有属主可读写；<code>chmod 700</code> 让目录只有属主可进入。这是保护私钥的第一道锁，只在当前 shell 有效。</li>
+<li><code>wg genkey &gt; server.key</code>：生成服务端私钥。</li>
+<li><code>wg pubkey &lt; server.key &gt; server.pub</code>：从私钥推导公钥，后面给客户端填。</li>
+<li><code>cat server.pub</code>：打印的是<strong>公钥</strong>，可以示人。永远不要对别人执行 <code>cat server.key</code>。</li>
+</ul>
+<p>接着生成第一台客户端的密钥：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">cd</span> /etc/wireguard</span><br><span class="line">wg genkey &gt; client1.key</span><br><span class="line">wg pubkey &lt; client1.key &gt; client1.pub</span><br><span class="line">wg genpsk &gt; client1.psk</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><code>client1.key</code> &#x2F; <code>client1.pub</code>：第一台客户端的私钥&#x2F;公钥。</li>
+<li><code>client1.psk</code>：可选的<strong>预共享密钥</strong>（PresharedKey）。相当于在公钥认证之外再加一层对称密钥，两端填同一个值。不用也能通，建议加上，成本很低。</li>
+</ul>
+<blockquote>
+<p>更规范的做法是在客户端设备上生成私钥，只把公钥发给服务器。Windows&#x2F;macOS&#x2F;手机客户端新建隧道时都有「生成密钥对」按钮；Linux 客户端执行 <code>wg genkey &gt; laptop.key &amp;&amp; wg pubkey &lt; laptop.key &gt; laptop.pub</code>。<br>本文为方便第一次上手在服务器上生成客户端密钥，<strong>导入客户端后一定要把服务器上的客户端私钥清理掉</strong>，后面会写。</p>
+</blockquote>
+<p>收一下权限：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">chmod</span> 600 /etc/wireguard/*</span><br><span class="line"><span class="built_in">chown</span> -R root:root /etc/wireguard</span><br><span class="line"><span class="built_in">ls</span> -la /etc/wireguard</span><br></pre></td></tr></table></figure>
+
+<p>应看到目录 <code>drwx------</code>，文件 <code>-rw-------</code>，属主都是 root。</p>
+<h3 id="第-3-步：写服务端配置并启动"><a href="#第-3-步：写服务端配置并启动" class="headerlink" title="第 3 步：写服务端配置并启动"></a>第 3 步：写服务端配置并启动</h3><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">cd</span> /etc/wireguard</span><br><span class="line"><span class="built_in">cat</span> &gt; /etc/wireguard/wg0.conf &lt;&lt;<span class="string">EOF</span></span><br><span class="line"><span class="string">[Interface]</span></span><br><span class="line"><span class="string">Address = 10.88.77.1/24</span></span><br><span class="line"><span class="string">ListenPort = 51820</span></span><br><span class="line"><span class="string">PrivateKey = $(cat server.key)</span></span><br><span class="line"><span class="string">SaveConfig = false</span></span><br><span class="line"><span class="string"></span></span><br><span class="line"><span class="string">[Peer]</span></span><br><span class="line"><span class="string"># client1</span></span><br><span class="line"><span class="string">PublicKey = $(cat client1.pub)</span></span><br><span class="line"><span class="string">PresharedKey = $(cat client1.psk)</span></span><br><span class="line"><span class="string">AllowedIPs = 10.88.77.2/32</span></span><br><span class="line"><span class="string">EOF</span></span><br><span class="line"><span class="built_in">chmod</span> 600 /etc/wireguard/wg0.conf</span><br></pre></td></tr></table></figure>
+
+<p>这里用不带引号的 <code>EOF</code>，所以 <code>$(cat server.key)</code> 会在写入前被替换成真实密钥，避免手工复制粘贴出错。</p>
+<p>逐行看配置：</p>
+<figure class="highlight ini"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">[Interface]</span>                        <span class="comment"># 服务端本机 WireGuard 接口</span></span><br><span class="line"><span class="attr">Address</span> = <span class="number">10.88</span>.<span class="number">77.1</span>/<span class="number">24</span>            <span class="comment"># 服务端在 VPN 网段里的 IP</span></span><br><span class="line"><span class="attr">ListenPort</span> = <span class="number">51820</span>                 <span class="comment"># 在 UDP 51820 上监听</span></span><br><span class="line"><span class="attr">PrivateKey</span> = &lt;server.key&gt;          <span class="comment"># 服务端私钥</span></span><br><span class="line"><span class="attr">SaveConfig</span> = <span class="literal">false</span>                 <span class="comment"># 停止时不自动回写配置，始终以文件为唯一事实来源</span></span><br><span class="line"></span><br><span class="line"><span class="section">[Peer]</span>                             <span class="comment"># 从这里开始是一个客户端设备</span></span><br><span class="line"><span class="comment"># client1</span></span><br><span class="line"><span class="attr">PublicKey</span> = &lt;client1.pub&gt;          <span class="comment"># 客户端公钥：只有持有对应私钥的人能接入</span></span><br><span class="line"><span class="attr">PresharedKey</span> = &lt;client1.psk&gt;       <span class="comment"># 可选预共享密钥，客户端也必须填同一个</span></span><br><span class="line"><span class="attr">AllowedIPs</span> = <span class="number">10.88</span>.<span class="number">77.2</span>/<span class="number">32</span>         <span class="comment"># 只允许这台客户端使用 10.88.77.2</span></span><br></pre></td></tr></table></figure>
+
+<p>注意我们<strong>没有写</strong> <code>PostUp</code>、<code>iptables</code>、<code>ip_forward</code>——这是故意的。只访问服务器本机的面板，不需要转发，不需要 NAT，少一层配置就少一个出错的点。</p>
+<p>启动并设为开机自启：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">systemctl <span class="built_in">enable</span> --now wg-quick@wg0</span><br><span class="line">systemctl status wg-quick@wg0 --no-pager</span><br><span class="line">wg show</span><br><span class="line">ss -lunp | grep 51820</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><code>systemctl enable --now wg-quick@wg0</code>：<code>enable</code> 设开机自启，<code>--now</code> 表示同时立刻启动。systemd 会去找 <code>/etc/wireguard/wg0.conf</code>，创建叫 <code>wg0</code> 的虚拟网卡。</li>
+<li><code>wg show</code>：查看接口、监听端口、每个 peer 的 <code>AllowedIPs</code>、最近握手时间和流量。<strong>客户端还没连时没有 handshake 是正常的。</strong></li>
+<li><code>ss -lunp | grep 51820</code>：<code>l</code> 监听中，<code>u</code> UDP，<code>n</code> 数字端口，<code>p</code> 进程。应能看到 UDP <code>51820</code> 处于监听状态（WireGuard 是内核态实现，最后一列可能不显示进程名，属正常现象）。</li>
+</ul>
+<p>启动失败时：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">journalctl -u wg-quick@wg0 -n 50 --no-pager</span><br></pre></td></tr></table></figure>
+
+<p>常见原因是配置文件路径&#x2F;文件名不对、密钥复制错、<code>wg-quick@</code> 后面的名字和文件名不一致。</p>
+<h3 id="第-4-步：给客户端做配置"><a href="#第-4-步：给客户端做配置" class="headerlink" title="第 4 步：给客户端做配置"></a>第 4 步：给客户端做配置</h3><p>把下面的 <code>服务器公网IP</code> 换成真实 IP：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">cd</span> /etc/wireguard</span><br><span class="line"><span class="built_in">cat</span> &gt; /etc/wireguard/client1.conf &lt;&lt;<span class="string">EOF</span></span><br><span class="line"><span class="string">[Interface]</span></span><br><span class="line"><span class="string">Address = 10.88.77.2/32</span></span><br><span class="line"><span class="string">PrivateKey = $(cat client1.key)</span></span><br><span class="line"><span class="string"></span></span><br><span class="line"><span class="string">[Peer]</span></span><br><span class="line"><span class="string">PublicKey = $(cat server.pub)</span></span><br><span class="line"><span class="string">PresharedKey = $(cat client1.psk)</span></span><br><span class="line"><span class="string">Endpoint = 服务器公网IP:51820</span></span><br><span class="line"><span class="string">AllowedIPs = 10.88.77.0/24</span></span><br><span class="line"><span class="string">PersistentKeepalive = 25</span></span><br><span class="line"><span class="string">EOF</span></span><br><span class="line"><span class="built_in">chmod</span> 600 /etc/wireguard/client1.conf</span><br></pre></td></tr></table></figure>
+
+<p>每个字段都是什么：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>值</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Address</code></td>
+<td><code>10.88.77.2/32</code></td>
+<td>客户端在 VPN 里的 IP，要和服务端该 peer 的 <code>AllowedIPs</code> 一致</td>
+</tr>
+<tr>
+<td><code>PrivateKey</code></td>
+<td><code>client1.key</code></td>
+<td>客户端私钥，别填成服务器的</td>
+</tr>
+<tr>
+<td><code>PublicKey</code></td>
+<td><code>server.pub</code></td>
+<td>服务端公钥，客户端用它验证服务端</td>
+</tr>
+<tr>
+<td><code>PresharedKey</code></td>
+<td><code>client1.psk</code></td>
+<td>和服务端填同一个值</td>
+</tr>
+<tr>
+<td><code>Endpoint</code></td>
+<td><code>公网IP:51820</code></td>
+<td>服务器公网 IP + 服务端监听的 UDP 端口</td>
+</tr>
+<tr>
+<td><code>AllowedIPs</code></td>
+<td><code>10.88.77.0/24</code></td>
+<td><strong>分流</strong>：只有访问 VPN 网段的流量进隧道</td>
+</tr>
+<tr>
+<td><code>PersistentKeepalive</code></td>
+<td><code>25</code></td>
+<td>每 25 秒发一个保活包，防止客户端在 NAT 后连接被回收</td>
+</tr>
+</tbody></table>
+<p>按需再加的字段：</p>
+<ul>
+<li><code># DNS = 10.88.77.1</code>：只有你在服务端另外搭了内网 DNS 才填；只写这一行但没搭 DNS，客户端会上不了网。默认不要开。</li>
+<li><code># MTU = 1380</code>：默认 1420 一般够用；如果握手成功、能 ping 通但网页打不开或 SSH 卡住，把客户端 MTU 降到 1380&#x2F;1280 试试。</li>
+</ul>
+<blockquote>
+<p>**千万别把客户端 <code>AllowedIPs</code> 改成 <code>0.0.0.0/0</code>**。那是“所有流量走 VPN”的全局模式，需要服务端额外开转发和 NAT，本方案不需要；误改可能让客户端断网或全部流量绕经服务器。</p>
+</blockquote>
+<p>导入客户端：</p>
+<ul>
+<li><p><strong>Windows &#x2F; macOS</strong>：安装 <a target="_blank" rel="noopener" href="https://www.wireguard.com/install/">WireGuard 官方客户端</a>，「添加隧道」→「从文件导入」→ 选中 <code>client1.conf</code> →「激活」。</p>
+</li>
+<li><p><strong>手机</strong>：WireGuard App →「+」→ 扫描二维码。在服务器上执行：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">qrencode -t ansiutf8 &lt; /etc/wireguard/client1.conf</span><br></pre></td></tr></table></figure>
+
+<p>二维码里包含客户端私钥，<strong>不要截屏、录屏、投屏或发群</strong>，扫完即止。</p>
+</li>
+</ul>
+<p>导入并确认客户端已保存后，回到服务器清理：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">shred</span> -u /etc/wireguard/client1.key /etc/wireguard/client1.conf</span><br></pre></td></tr></table></figure>
+
+<p><code>shred -u</code> 会覆写再删除。<code>client1.pub</code>、<code>client1.psk</code> 可以留（psk 已写在 <code>wg0.conf</code> 里）；<strong>含客户端私钥的文件不要长期留在服务器上</strong>。以后要重新生成，就重新配一套密钥。</p>
+<h3 id="第-5-步：第一次连接"><a href="#第-5-步：第一次连接" class="headerlink" title="第 5 步：第一次连接"></a>第 5 步：第一次连接</h3><p>先去云安全组加一条入站规则：**UDP 51820，来源 <code>0.0.0.0/0</code>**。注意是 UDP，不是 TCP。如果系统 ufw 已经开着：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">ufw allow 51820/udp</span><br></pre></td></tr></table></figure>
+
+<p>然后在客户端激活隧道，回到服务器：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">wg show</span><br></pre></td></tr></table></figure>
+
+<p>看到该 peer 出现 <code>latest handshake: X seconds ago</code> 和 <code>transfer: ... received, ... sent</code> 就说明隧道通了。客户端再测：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">ping 10.88.77.1</span><br></pre></td></tr></table></figure>
+
+<p>接着用 <strong>VPN 内网地址</strong>打开宝塔：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">http://10.88.77.1:8888</span><br></pre></td></tr></table></figure>
+
+<p>开了安全入口的话，完整地址是 <code>http://10.88.77.1:8888/你的安全入口</code>；开了面板 SSL 就换成 <code>https://</code>。自签证书或 IP 证书浏览器会提示不受信任，内网可接受；介意的话配域名和正规证书。</p>
+<blockquote>
+<p>此时用公网 IP 还能访问面板是正常的——我们还没关门呢。</p>
+</blockquote>
+<p>如果 ping 通但面板打不开，先别动防火墙，看后面的排障部分。</p>
+<h3 id="第-6-步：现在才关门"><a href="#第-6-步：现在才关门" class="headerlink" title="第 6 步：现在才关门"></a>第 6 步：现在才关门</h3><h4 id="云安全组"><a href="#云安全组" class="headerlink" title="云安全组"></a>云安全组</h4><p>最终入站只留：</p>
+<table>
+<thead>
+<tr>
+<th>协议</th>
+<th>端口</th>
+<th>来源</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>UDP</td>
+<td>51820</td>
+<td>0.0.0.0&#x2F;0</td>
+<td>WireGuard</td>
+</tr>
+<tr>
+<td>TCP</td>
+<td>80</td>
+<td>0.0.0.0&#x2F;0</td>
+<td>网站 HTTP（没网站就不开）</td>
+</tr>
+<tr>
+<td>TCP</td>
+<td>443</td>
+<td>0.0.0.0&#x2F;0</td>
+<td>网站 HTTPS（没网站就不开）</td>
+</tr>
+</tbody></table>
+<p><strong>删掉或不再放行</strong>：TCP 8888（面板）、TCP 22（SSH）、3306、6379 等一切管理端口。如果有 IPv6 规则，也检查一遍别漏。<br>如果你所有客户端的出口 IP 都固定，还可以把 UDP 51820 的来源收窄到这些 IP，多一层保险。</p>
+<blockquote>
+<p>云安全组是服务器外面的第一道门，先在这里拦，比在系统里配规则更靠前。</p>
+</blockquote>
+<h4 id="服务器-ufw"><a href="#服务器-ufw" class="headerlink" title="服务器 ufw"></a>服务器 ufw</h4><p>先看现状，**不要随手 <code>ufw reset</code>**（会清掉已有规则）：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">ufw status verbose</span><br></pre></td></tr></table></figure>
+
+<p>确认可以按本方案设置后执行：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br></pre></td><td class="code"><pre><span class="line">ufw default deny incoming</span><br><span class="line">ufw default deny routed</span><br><span class="line">ufw default allow outgoing</span><br><span class="line"></span><br><span class="line">ufw allow 51820/udp</span><br><span class="line"><span class="comment"># 只有这台机器对外提供网站才需要下面两条：</span></span><br><span class="line">ufw allow 80/tcp</span><br><span class="line">ufw allow 443/tcp</span><br><span class="line"></span><br><span class="line"><span class="comment"># 面板只允许从 wg0 进来（把 8888 换成你的真实端口）</span></span><br><span class="line">ufw allow <span class="keyword">in</span> on wg0 to any port 8888 proto tcp</span><br><span class="line"></span><br><span class="line"><span class="comment"># SSH 也只允许从 wg0 进来</span></span><br><span class="line">ufw allow <span class="keyword">in</span> on wg0 to any port 22 proto tcp</span><br><span class="line"></span><br><span class="line">ufw <span class="built_in">enable</span></span><br><span class="line">ufw status numbered</span><br></pre></td></tr></table></figure>
+
+<p>每条规则在干嘛：</p>
+<ul>
+<li><code>default deny incoming</code>：所有入站默认拒绝，只放行显式允许的。</li>
+<li><code>default deny routed</code>：默认拒绝本机转发的流量。本方案不转发，防止 VPN 客户端借服务器进入其他内网机器。</li>
+<li><code>default allow outgoing</code>：服务器主动出站（apt 更新、DNS、拉镜像、ACME 验证）放行。</li>
+<li><code>allow 51820/udp</code>：不写 <code>udp</code> 默认就是 TCP，这里<strong>必须写 udp</strong>。</li>
+<li><code>allow 80/tcp</code>、<code>443/tcp</code>：给网站用，没有就跳过。</li>
+<li><code>allow in on wg0 to any port 8888 proto tcp</code>：只放行从 <code>wg0</code> 网卡进来的 TCP 8888；公网网卡进来的还是被默认拒绝。</li>
+<li><code>allow in on wg0 to any port 22 proto tcp</code>：SSH 同理，执行前确认 VPN 已通、VNC 可用。</li>
+<li><code>ufw status numbered</code>：带编号看规则，以后 <code>ufw delete 编号</code> 可删。</li>
+</ul>
+<p><strong>两个容易忽略的点：</strong></p>
+<ol>
+<li>如果你把配置命名成别的（比如 <code>vpn.conf</code>），网卡就变成 <code>vpn</code>，所有 <code>on wg0</code> 必须同步改，否则规则匹配不上。</li>
+<li>ufw 同时管 IPv4&#x2F;IPv6（<code>/etc/default/ufw</code> 里 <code>IPV6=yes</code>），确认没有漏掉 IPv6 入站。如果你用的是 firewalld，不要两套混用，用 <code>firewall-cmd</code> 做同样的事。</li>
+</ol>
+<h4 id="验证真的关上了"><a href="#验证真的关上了" class="headerlink" title="验证真的关上了"></a>验证真的关上了</h4><p>在<strong>没有连 VPN 的另一台机器</strong>（或手机流量）上：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">nmap -Pn -p 22,80,443,8888 服务器公网IP</span><br><span class="line">curl -m 5 http://服务器公网IP:8888/</span><br></pre></td></tr></table></figure>
+
+<p>预期 8888、22 是 <code>filtered</code>&#x2F;<code>closed</code>，curl 超时或被拒绝。UDP 51820 用 TCP 扫描看不出来是正常的；WireGuard 对未认证的 UDP 包本来就不回，以实际握手为准。</p>
+<p>再连上 VPN 验证：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 客户端</span></span><br><span class="line">ping 10.88.77.1</span><br><span class="line"></span><br><span class="line"><span class="comment"># VPN 内测试 SSH</span></span><br><span class="line">ssh 用户名@10.88.77.1</span><br></pre></td></tr></table></figure>
+
+<p><strong>先别关旧的 SSH 会话</strong>，新会话验证成功再说。最后把云控制台入口、VNC 登录方式记录到自己的应急文档里。</p>
+<h3 id="第-7-步：宝塔自身也别裸奔"><a href="#第-7-步：宝塔自身也别裸奔" class="headerlink" title="第 7 步：宝塔自身也别裸奔"></a>第 7 步：宝塔自身也别裸奔</h3><p>VPN 只负责“谁能到门口”，不让进错门还得靠面板自己：</p>
+<ul>
+<li><strong>安全入口</strong>：保持开启，设成随机字符串。</li>
+<li><strong>面板端口</strong>：不必用 8888，可换高位端口；公网仍然不放行。</li>
+<li><strong>面板 SSL</strong>：建议开启；通过 <code>10.88.77.1</code> 访问时自签证书会有提示，确认即可。</li>
+<li><strong>强密码 + 两步验证（如版本支持）</strong>。</li>
+<li><strong>授权 IP &#x2F; IP 白名单</strong>：可只填 <code>10.88.77.0/24</code> 作为第二层，但<strong>必须确认 VNC 和 <code>bt</code> 命令能恢复</strong>，填错会把所有人包括你自己锁在外面。</li>
+<li>面板、nginx、PHP、数据库和插件及时升级。</li>
+</ul>
+<hr>
+<h2 id="七、能跑-≠-能上生产：还差这些"><a href="#七、能跑-≠-能上生产：还差这些" class="headerlink" title="七、能跑 ≠ 能上生产：还差这些"></a>七、能跑 ≠ 能上生产：还差这些</h2><p>到这里功能已经通了。但如果你要把这套作为生产环境的唯一管理入口，下面这些才是把“玩具”变成“生产”的区别。</p>
+<h3 id="1-客户端私钥别留在服务器"><a href="#1-客户端私钥别留在服务器" class="headerlink" title="1. 客户端私钥别留在服务器"></a>1. 客户端私钥别留在服务器</h3><p>教程为了方便在服务器上生成了客户端私钥，导入后请确认已经 <code>shred -u</code> 清理。更规范的是客户端自己生成密钥对，服务器只收到公钥。服务端加密备份里也不应该混入客户端私钥。</p>
+<h3 id="2-配置以文件为准，SaveConfig-false"><a href="#2-配置以文件为准，SaveConfig-false" class="headerlink" title="2. 配置以文件为准，SaveConfig = false"></a>2. 配置以文件为准，<code>SaveConfig = false</code></h3><p>我们显式写了 <code>SaveConfig = false</code>，这样执行 <code>wg set</code> 临时改的东西不会写回文件，防止有人误操作后重启丢失或把注释覆盖。所有变更先改 <code>/etc/wireguard/wg0.conf</code>，再用：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">wg syncconf wg0 &lt;(wg-quick strip wg0)</span><br></pre></td></tr></table></figure>
+
+<p>热加载 peer 变更，已有客户端不会掉线。注意它只热更新 peer；改 <code>Address</code>、<code>MTU</code> 这类接口参数要 <code>systemctl restart wg-quick@wg0</code>。改端口涉及安全组、客户端 <code>Endpoint</code> 一起改，也要重启。</p>
+<h3 id="3-权限、备份、恢复"><a href="#3-权限、备份、恢复" class="headerlink" title="3. 权限、备份、恢复"></a>3. 权限、备份、恢复</h3><ul>
+<li><code>/etc/wireguard</code> 目录 700，配置和私钥 600，属主 root。</li>
+<li>备份整个配置目录并<strong>加密</strong>保存。里面有服务端私钥，丢了所有客户端配置都得重做；不要放进公开仓库或网站目录。</li>
+</ul>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">tar -czf /root/wireguard-backup-$(<span class="built_in">date</span> +%F).tar.gz /etc/wireguard</span><br><span class="line"><span class="built_in">chmod</span> 600 /root/wireguard-backup-*.tar.gz</span><br><span class="line"><span class="comment"># 再用 gpg -c 或 age 加密后传走，别只留在服务器上</span></span><br></pre></td></tr></table></figure>
+
+<p>恢复时解压到根目录、恢复权限、重启服务：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">tar -xzf wireguard-backup-YYYY-MM-DD.tar.gz -C /</span><br><span class="line"><span class="built_in">chmod</span> 700 /etc/wireguard &amp;&amp; <span class="built_in">chmod</span> 600 /etc/wireguard/*</span><br><span class="line">systemctl restart wg-quick@wg0</span><br><span class="line">wg show</span><br></pre></td></tr></table></figure>
+
+<h3 id="4-防火墙的“默认拒绝”要真拒绝"><a href="#4-防火墙的“默认拒绝”要真拒绝" class="headerlink" title="4. 防火墙的“默认拒绝”要真拒绝"></a>4. 防火墙的“默认拒绝”要真拒绝</h3><ul>
+<li>云安全组、系统 ufw 两层都要配。</li>
+<li><code>default deny routed</code> 别忘；本方案不配转发，也不为 <code>wg0</code> 配 NAT。只访问本机面板不需要 <code>ip_forward</code>；装了 Docker 后 <code>ip_forward</code> 可能被改成 1，不能拿它当转发已关闭的依据。</li>
+<li><strong>Docker 会绕过 ufw</strong>。如果宝塔的 Docker 里有容器用了 <code>-p 8888:8888</code>、<code>-p 3306:3306</code> 这种绑定 <code>0.0.0.0</code> 的写法，公网可能仍然能直连。改法：映射写成 <code>127.0.0.1:端口:端口</code>，或者不发布管理端口；同时用云安全组兜底。</li>
+<li>宝塔的「系统防火墙」插件和 ufw&#x2F;firewalld 不要同时改，规则会打架；选定一套。</li>
+<li>别把宝塔本身塞进 Docker；WireGuard 服务端也建议宿主机 <code>wg-quick</code> 直装，少一层依赖，管理入口越简单越可靠。</li>
+</ul>
+<h3 id="5-给自己留后路"><a href="#5-给自己留后路" class="headerlink" title="5. 给自己留后路"></a>5. 给自己留后路</h3><ul>
+<li>云厂商 VNC&#x2F;控制台要实际演练过。</li>
+<li>单机方案里 VPN 和面板在同一台机器上，机器挂了&#x2F;VPN 挂了就一起失联——所以 VNC 是必须的。</li>
+<li>多台服务器时，更稳的是把 VPN 网关放在一台独立的小 VPS 或专用跳板上，而不是每台业务机各跑一个自己管自己的 VPN。</li>
+</ul>
+<h3 id="6-监控、告警、补丁和密钥生命周期"><a href="#6-监控、告警、补丁和密钥生命周期" class="headerlink" title="6. 监控、告警、补丁和密钥生命周期"></a>6. 监控、告警、补丁和密钥生命周期</h3><ul>
+<li><strong>监控</strong>：<code>wg show wg0 latest-handshakes</code> 看设备最近握手时间戳；<code>systemctl is-active wg-quick@wg0</code>、<code>ip link show wg0</code>。规模大点用 Prometheus 的 WireGuard exporter。</li>
+<li><strong>告警</strong>：关键设备握手超时、面板登录失败、云安全组规则被改。</li>
+<li><strong>补丁</strong>：<code>apt update &amp;&amp; apt upgrade</code>，内核更新后要重启；可开 <code>unattended-upgrades</code> 自动装安全更新，重启排窗口。</li>
+<li><strong>密钥生命周期</strong>：每台设备独立密钥；离职&#x2F;丢设备立刻吊销；配置泄露就删 peer 重建；定期轮换。规模上来后，手工维护会累，就该换带 SSO&#x2F;ACL 的方案了。</li>
+<li>可选加 <code>PresharedKey</code>，多一层对称密钥；MTU 因网络而异要实测；NTP 保证时间正常。</li>
+</ul>
+<h3 id="7-这套方案适合谁，不适合谁"><a href="#7-这套方案适合谁，不适合谁" class="headerlink" title="7. 这套方案适合谁，不适合谁"></a>7. 这套方案适合谁，不适合谁</h3><ul>
+<li><strong>适合</strong>：单机或少量服务器、几个固定运维、静态设备、追求零成本和完全自主可控。做到上面的清单，<strong>可以算生产可用</strong>。</li>
+<li><strong>不适合</strong>：几十上百台设备、要求 SSO&#x2F;MFA、设备合规检查、分权审计、等保&#x2F;护网。那种场景该考虑 <strong>NetBird、Headscale + Tailscale、Teleport、JumpServer 企业版或商业 ZTNA</strong>，WireGuard 退居底层隧道即可。</li>
+</ul>
+<hr>
+<h2 id="八、日常运维：加人、踢人、查状态"><a href="#八、日常运维：加人、踢人、查状态" class="headerlink" title="八、日常运维：加人、踢人、查状态"></a>八、日常运维：加人、踢人、查状态</h2><h3 id="查看状态"><a href="#查看状态" class="headerlink" title="查看状态"></a>查看状态</h3><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">wg show                            <span class="comment"># 接口、peer、握手、流量</span></span><br><span class="line">wg show wg0 latest-handshakes      <span class="comment"># 只看握手时间戳</span></span><br><span class="line">systemctl status wg-quick@wg0 --no-pager</span><br><span class="line">ufw status verbose</span><br></pre></td></tr></table></figure>
+
+<p><code>latest-handshakes</code> 显示的是 Unix 时间戳，用 <code>date +%s</code> 减去它，就是距今多少秒。</p>
+<h3 id="添加一台新设备"><a href="#添加一台新设备" class="headerlink" title="添加一台新设备"></a>添加一台新设备</h3><p>以 <code>client2</code>、IP <code>10.88.77.3</code> 为例：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">cd</span> /etc/wireguard</span><br><span class="line">wg genkey &gt; client2.key</span><br><span class="line">wg pubkey &lt; client2.key &gt; client2.pub</span><br><span class="line">wg genpsk &gt; client2.psk</span><br><span class="line"></span><br><span class="line"><span class="built_in">cat</span> &gt;&gt; /etc/wireguard/wg0.conf &lt;&lt;<span class="string">EOF</span></span><br><span class="line"><span class="string"></span></span><br><span class="line"><span class="string">[Peer]</span></span><br><span class="line"><span class="string"># client2</span></span><br><span class="line"><span class="string">PublicKey = $(cat client2.pub)</span></span><br><span class="line"><span class="string">PresharedKey = $(cat client2.psk)</span></span><br><span class="line"><span class="string">AllowedIPs = 10.88.77.3/32</span></span><br><span class="line"><span class="string">EOF</span></span><br><span class="line"><span class="built_in">chmod</span> 600 wg0.conf client2.*</span><br><span class="line"></span><br><span class="line"><span class="comment"># 热加载，不断已有连接</span></span><br><span class="line">wg syncconf wg0 &lt;(wg-quick strip wg0)</span><br><span class="line">wg show</span><br></pre></td></tr></table></figure>
+
+<p>然后按第 4 步生成 <code>client2.conf</code>，把里面的 IP 换成 <code>.3</code>、文件名换成 <code>client2.*</code>，导入客户端。确认握手成功后记得 <code>shred -u client2.key client2.conf</code>。</p>
+<h3 id="吊销一台设备"><a href="#吊销一台设备" class="headerlink" title="吊销一台设备"></a>吊销一台设备</h3><ol>
+<li><p>编辑 <code>/etc/wireguard/wg0.conf</code>，删掉该设备对应的整个 <code>[Peer]</code> 段。</p>
+</li>
+<li><p>重载并确认：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">wg syncconf wg0 &lt;(wg-quick strip wg0)</span><br><span class="line">wg show wg0 allowed-ips     <span class="comment"># 该 IP 不再出现</span></span><br></pre></td></tr></table></figure>
+</li>
+<li><p>清理服务器上残留的该设备文件，销毁对方手里的配置。之后即使对方还留着旧配置和私钥，也无法完成握手。</p>
+</li>
+</ol>
+<p>只执行 <code>wg set wg0 peer ... remove</code> 而不改文件，重启后会“复活”；<strong>以文件为准</strong>才持久。</p>
+<h3 id="想改名或改端口"><a href="#想改名或改端口" class="headerlink" title="想改名或改端口"></a>想改名或改端口</h3><ul>
+<li>改名：<code>systemctl disable --now wg-quick@wg0</code> → <code>mv /etc/wireguard/wg0.conf /etc/wireguard/vpn.conf</code> → 更新所有引用（服务名、<code>wg show</code>、ufw 里的 <code>on wg0</code>）→ 再启用并验证。</li>
+<li>改端口：改 <code>ListenPort</code> → 云安全组先放行新 UDP 端口 → 重启服务 → 客户端 <code>Endpoint</code> 改新端口 → 验证通了再关旧端口。<strong>永远先开后关。</strong></li>
+</ul>
+<hr>
+<h2 id="九、踩坑记录：这些问题我踩过或见别人踩过"><a href="#九、踩坑记录：这些问题我踩过或见别人踩过" class="headerlink" title="九、踩坑记录：这些问题我踩过或见别人踩过"></a>九、踩坑记录：这些问题我踩过或见别人踩过</h2><table>
+<thead>
+<tr>
+<th>现象</th>
+<th>大概率原因</th>
+<th>怎么办</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>客户端连上，但服务端 <code>wg show</code> 没有 handshake</td>
+<td>云安全组&#x2F;ufw 没放行 <strong>UDP</strong>；端口写错；服务没起；公司网&#x2F;运营商封 UDP</td>
+<td>确认安全组是 UDP 51820；<code>ufw status verbose</code>；<code>ss -lunp | grep 51820</code>；换手机热点试</td>
+</tr>
+<tr>
+<td>有 handshake，ping <code>10.88.77.1</code> 不通</td>
+<td>客户端 <code>Address</code> 和服务端该 peer 的 <code>AllowedIPs</code> 不一致；客户端 <code>AllowedIPs</code> 没写 <code>10.88.77.0/24</code>；密钥贴错</td>
+<td>逐字段对照；<code>wg show</code> 看 allowed ips；确认两端不是复用了同一套密钥</td>
+</tr>
+<tr>
+<td>ping 通但面板&#x2F;网页打不开</td>
+<td>端口错；ufw 的 <code>on wg0</code> 名字不匹配；没带完整安全入口；面板只监听 127.0.0.1；面板授权 IP 不含 VPN 网段</td>
+<td><code>ss -lntp | grep 8888</code> 看监听地址；<code>ufw status verbose</code>；<code>curl -v http://10.88.77.1:8888/</code>；<code>bt</code> 查面板地址</td>
+</tr>
+<tr>
+<td>ping 通、小请求正常，但 SSH 卡住&#x2F;网页打不开</td>
+<td>MTU 问题，常见于 PPPoE 宽带</td>
+<td>客户端配置加 <code>MTU = 1380</code>（不行试 1280），重连</td>
+</tr>
+<tr>
+<td>开 VPN 后电脑上不了网，或所有流量都走服务器</td>
+<td>客户端 <code>AllowedIPs</code> 被改成 <code>0.0.0.0/0</code>；填了 <code>DNS = 10.88.77.1</code> 但没搭 DNS</td>
+<td>改回 <code>AllowedIPs = 10.88.77.0/24</code>；去掉 DNS 那行</td>
+</tr>
+<tr>
+<td>开 ufw 后 SSH 断开、VPN 又连不上</td>
+<td>SSH 没允许，或 <code>in on wg0</code> 写错；或 VPN 未通就关了公网口</td>
+<td>VNC 登录修 ufw；记住永远先验证再关门</td>
+</tr>
+<tr>
+<td>改了 <code>wg0.conf</code> 不生效</td>
+<td>只改文件没重载；或改了 Address&#x2F;MTU 却只 <code>syncconf</code></td>
+<td>peer 增删用 <code>wg syncconf wg0 &lt;(wg-quick strip wg0)</code>；接口参数用 <code>systemctl restart wg-quick@wg0</code></td>
+</tr>
+<tr>
+<td>公网仍能访问 Docker 里的端口</td>
+<td>Docker 的 iptables 规则绕过 ufw</td>
+<td>端口映射改绑 <code>127.0.0.1</code>；云安全组封；<code>ss -lntp</code> 确认监听地址</td>
+</tr>
+<tr>
+<td><code>wg syncconf</code> 那行报语法&#x2F;文件错误</td>
+<td>当前 shell 不是 bash；老版本没有 <code>strip</code> 子命令</td>
+<td>用 root 的 bash；或退回 <code>systemctl restart wg-quick@wg0</code></td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="十、写在最后"><a href="#十、写在最后" class="headerlink" title="十、写在最后"></a>十、写在最后</h2><p>搭完这套之后，我最大的感受不是“技术多复杂”，而是<strong>安全很多时候不是加东西，而是减东西</strong>：把公网上的 8888、22、3306 都减掉，只留下一个需要密钥才能敲门的 UDP 端口，攻击面一下子就干净了。</p>
+<p>当然，WireGuard 不是银弹：</p>
+<ul>
+<li>它保护的是传输和管理入口，<strong>面板自身的安全项、系统补丁、备份一样不能省</strong>；</li>
+<li>密钥管理、防火墙、VNC 应急、监控，才是生产环境真正要长期维护的东西；</li>
+<li>规模上来、有合规审计要求后，往 ZTNA&#x2F;堡垒机演进是自然的下一步。</li>
+</ul>
+<p>但如果你和我一样，只是想给宝塔、给服务器一个更安静的入口，这套方案简单、免费、可控，值得一试。</p>
+<blockquote>
+<p>温馨提示：本文所有 IP、端口均为示例，操作前请根据自己的服务器替换；生产操作务必先在测试环境演练，保留好 VNC&#x2F;控制台退路。</p>
+</blockquote>
+</article><div class="post-copyright"><div class="post-copyright__author"><span class="post-copyright-meta">文章作者: </span><span class="post-copyright-info"><a href="https://143wange.top">曦辰</a></span></div><div class="post-copyright__type"><span class="post-copyright-meta">文章链接: </span><span class="post-copyright-info"><a href="https://143wange.top/2026/12/25/WireGuard%E5%AE%9D%E5%A1%94%E9%9D%A2%E6%9D%BF%E9%9A%90%E8%97%8F%E5%85%AC%E7%BD%91%E5%85%A5%E5%8F%A3/">https://143wange.top/2026/12/25/WireGuard%E5%AE%9D%E5%A1%94%E9%9D%A2%E6%9D%BF%E9%9A%90%E8%97%8F%E5%85%AC%E7%BD%91%E5%85%A5%E5%8F%A3/</a></span></div><div class="post-copyright__notice"><span class="post-copyright-meta">版权声明: </span><span class="post-copyright-info">本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank">CC BY-NC-SA 4.0</a> 许可协议。转载请注明来自 <a href="https://143wange.top" target="_blank">曦辰Celestiawn</a>！</span></div></div><div class="tag_share"><div class="post-meta__tag-list"><a class="post-meta__tags" href="/tags/WireGuard/">WireGuard</a><a class="post-meta__tags" href="/tags/VPN/">VPN</a><a class="post-meta__tags" href="/tags/%E5%AE%9D%E5%A1%94%E9%9D%A2%E6%9D%BF/">宝塔面板</a><a class="post-meta__tags" href="/tags/Ubuntu/">Ubuntu</a><a class="post-meta__tags" href="/tags/%E6%9C%8D%E5%8A%A1%E5%99%A8%E5%AE%89%E5%85%A8/">服务器安全</a><a class="post-meta__tags" href="/tags/%E8%BF%90%E7%BB%B4%E5%AE%89%E5%85%A8/">运维安全</a></div><div class="post_share"><div class="social-share" data-image="/img/post/wireguard-cover.png" data-sites="facebook,twitter,wechat,weibo,qq"></div><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/butterfly-extsrc/sharejs/dist/css/share.min.css" media="print" onload="this.media='all'"><script src="https://cdn.jsdelivr.net/npm/butterfly-extsrc/sharejs/dist/js/social-share.min.js" defer></script></div></div><nav class="pagination-post" id="pagination"><div class="next-post pull-full"><a href="/2026/08/26/%E4%BC%9A%E5%91%98%E6%8B%89%E6%96%B0%E5%BC%95%E5%8F%91%E6%95%B4%E6%9D%A1%E9%93%BE%E5%8D%87%E7%BA%A7/"><img class="next-cover" src="/img/post/member-upgrade.png" onerror="onerror=null;src='/img/404.jpg'" alt="cover of next post"><div class="pagination-info"><div class="label">下一篇</div><div class="next_info">会员拉新引发整条链升级？我把判定从 O(N²) 优化到 O(1)</div></div></a></div></nav></div><div class="aside-content" id="aside-content"><div class="card-widget card-info"><div class="is-center"><div class="avatar-img"><img src="/img/favicon.jpg" onerror="this.onerror=null;this.src='/img/friend_404.gif'" alt="avatar"/></div><div class="author-info__name">曦辰</div><div class="author-info__description">曦辰滴博客，欢迎访问哇！希望在这个你可以学到有用的东西</div></div><div class="card-info-data site-data is-center"><a href="/archives/"><div class="headline">文章</div><div class="length-num">33</div></a><a href="/tags/"><div class="headline">标签</div><div class="length-num">40</div></a><a href="/categories/"><div class="headline">分类</div><div class="length-num">5</div></a></div><a id="card-info-btn" target="_blank" rel="noopener" href="https://github.com/wgdragon"><i class="fab fa-github"></i><span>Follow Me</span></a><div class="card-info-social-icons is-center"><a class="social-icon" href="https://github.com/dirge143" target="_blank" title="Github"><i class="fab fa-github"></i></a><a class="social-icon" href="mailto:2692174150@qq.com" target="_blank" title="Email"><i class="fas fa-envelope"></i></a></div></div><div class="card-widget card-announcement"><div class="item-headline"><i class="fas fa-bullhorn fa-shake"></i><span>公告</span></div><div class="announcement_content">This is my Blog</div></div><div class="sticky_layout"><div class="card-widget" id="card-toc"><div class="item-headline"><i class="fas fa-stream"></i><span>目录</span><span class="toc-percentage"></span></div><div class="toc-content"><ol class="toc"><li class="toc-item toc-level-1"><a class="toc-link" href="#%E6%8A%8A%E5%AE%9D%E5%A1%94%E9%9D%A2%E6%9D%BF%E8%97%8F%E8%BF%9B-VPN%EF%BC%9A%E7%94%A8-WireGuard-%E6%90%AD%E4%B8%80%E4%B8%AA%E5%8F%AA%E6%9C%89%E8%87%AA%E5%B7%B1%E8%83%BD%E8%BF%9B%E7%9A%84%E8%BF%90%E7%BB%B4%E5%85%A5%E5%8F%A3"><span class="toc-number">1.</span> <span class="toc-text">把宝塔面板藏进 VPN：用 WireGuard 搭一个只有自己能进的运维入口</span></a><ol class="toc-child"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%80%E3%80%81%E7%BC%98%E8%B5%B7%EF%BC%9A%E4%B8%BA%E4%BB%80%E4%B9%88%E6%88%91%E8%A6%81%E7%BB%99%E5%AE%9D%E5%A1%94%E2%80%9C%E5%85%B3%E9%97%A8%E2%80%9D"><span class="toc-number">1.1.</span> <span class="toc-text">一、缘起：为什么我要给宝塔“关门”</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BA%8C%E3%80%81%E6%90%AD%E5%AE%8C%E4%B9%8B%E5%90%8E%E6%98%AF%E4%BB%80%E4%B9%88%E6%A0%B7"><span class="toc-number">1.2.</span> <span class="toc-text">二、搭完之后是什么样</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%89%E3%80%81%E4%B8%BA%E4%BB%80%E4%B9%88%E9%80%89-WireGuard"><span class="toc-number">1.3.</span> <span class="toc-text">三、为什么选 WireGuard</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%9B%9B%E3%80%81%E5%8A%A8%E6%89%8B%E5%89%8D%EF%BC%8C%E5%85%88%E5%BC%84%E6%87%82%E5%87%A0%E4%B8%AA%E8%AF%8D"><span class="toc-number">1.4.</span> <span class="toc-text">四、动手前，先弄懂几个词</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E6%9C%80%E5%AE%B9%E6%98%93%E6%90%9E%E6%B7%B7%E7%9A%84-AllowedIPs"><span class="toc-number">1.4.1.</span> <span class="toc-text">最容易搞混的 AllowedIPs</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E6%9C%AC%E6%96%87%E7%9A%84%E7%BA%A6%E5%AE%9A"><span class="toc-number">1.4.2.</span> <span class="toc-text">本文的约定</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BA%94%E3%80%81%E5%85%88%E5%88%AB%E6%80%A5%E7%9D%80%E6%95%B2%E5%91%BD%E4%BB%A4%EF%BC%9A%E5%87%86%E5%A4%87%E4%B8%8E%E9%A1%BA%E5%BA%8F"><span class="toc-number">1.5.</span> <span class="toc-text">五、先别急着敲命令：准备与顺序</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%85%AD%E3%80%81%E5%BC%80%E5%A7%8B%E9%83%A8%E7%BD%B2"><span class="toc-number">1.6.</span> <span class="toc-text">六、开始部署</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E7%AC%AC-1-%E6%AD%A5%EF%BC%9A%E5%AE%89%E8%A3%85%E8%BD%AF%E4%BB%B6"><span class="toc-number">1.6.1.</span> <span class="toc-text">第 1 步：安装软件</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E7%AC%AC-2-%E6%AD%A5%EF%BC%9A%E7%94%9F%E6%88%90%E5%AF%86%E9%92%A5"><span class="toc-number">1.6.2.</span> <span class="toc-text">第 2 步：生成密钥</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E7%AC%AC-3-%E6%AD%A5%EF%BC%9A%E5%86%99%E6%9C%8D%E5%8A%A1%E7%AB%AF%E9%85%8D%E7%BD%AE%E5%B9%B6%E5%90%AF%E5%8A%A8"><span class="toc-number">1.6.3.</span> <span class="toc-text">第 3 步：写服务端配置并启动</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E7%AC%AC-4-%E6%AD%A5%EF%BC%9A%E7%BB%99%E5%AE%A2%E6%88%B7%E7%AB%AF%E5%81%9A%E9%85%8D%E7%BD%AE"><span class="toc-number">1.6.4.</span> <span class="toc-text">第 4 步：给客户端做配置</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E7%AC%AC-5-%E6%AD%A5%EF%BC%9A%E7%AC%AC%E4%B8%80%E6%AC%A1%E8%BF%9E%E6%8E%A5"><span class="toc-number">1.6.5.</span> <span class="toc-text">第 5 步：第一次连接</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E7%AC%AC-6-%E6%AD%A5%EF%BC%9A%E7%8E%B0%E5%9C%A8%E6%89%8D%E5%85%B3%E9%97%A8"><span class="toc-number">1.6.6.</span> <span class="toc-text">第 6 步：现在才关门</span></a><ol class="toc-child"><li class="toc-item toc-level-4"><a class="toc-link" href="#%E4%BA%91%E5%AE%89%E5%85%A8%E7%BB%84"><span class="toc-number">1.6.6.1.</span> <span class="toc-text">云安全组</span></a></li><li class="toc-item toc-level-4"><a class="toc-link" href="#%E6%9C%8D%E5%8A%A1%E5%99%A8-ufw"><span class="toc-number">1.6.6.2.</span> <span class="toc-text">服务器 ufw</span></a></li><li class="toc-item toc-level-4"><a class="toc-link" href="#%E9%AA%8C%E8%AF%81%E7%9C%9F%E7%9A%84%E5%85%B3%E4%B8%8A%E4%BA%86"><span class="toc-number">1.6.6.3.</span> <span class="toc-text">验证真的关上了</span></a></li></ol></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E7%AC%AC-7-%E6%AD%A5%EF%BC%9A%E5%AE%9D%E5%A1%94%E8%87%AA%E8%BA%AB%E4%B9%9F%E5%88%AB%E8%A3%B8%E5%A5%94"><span class="toc-number">1.6.7.</span> <span class="toc-text">第 7 步：宝塔自身也别裸奔</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%83%E3%80%81%E8%83%BD%E8%B7%91-%E2%89%A0-%E8%83%BD%E4%B8%8A%E7%94%9F%E4%BA%A7%EF%BC%9A%E8%BF%98%E5%B7%AE%E8%BF%99%E4%BA%9B"><span class="toc-number">1.7.</span> <span class="toc-text">七、能跑 ≠ 能上生产：还差这些</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1-%E5%AE%A2%E6%88%B7%E7%AB%AF%E7%A7%81%E9%92%A5%E5%88%AB%E7%95%99%E5%9C%A8%E6%9C%8D%E5%8A%A1%E5%99%A8"><span class="toc-number">1.7.1.</span> <span class="toc-text">1. 客户端私钥别留在服务器</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2-%E9%85%8D%E7%BD%AE%E4%BB%A5%E6%96%87%E4%BB%B6%E4%B8%BA%E5%87%86%EF%BC%8CSaveConfig-false"><span class="toc-number">1.7.2.</span> <span class="toc-text">2. 配置以文件为准，SaveConfig &#x3D; false</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3-%E6%9D%83%E9%99%90%E3%80%81%E5%A4%87%E4%BB%BD%E3%80%81%E6%81%A2%E5%A4%8D"><span class="toc-number">1.7.3.</span> <span class="toc-text">3. 权限、备份、恢复</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#4-%E9%98%B2%E7%81%AB%E5%A2%99%E7%9A%84%E2%80%9C%E9%BB%98%E8%AE%A4%E6%8B%92%E7%BB%9D%E2%80%9D%E8%A6%81%E7%9C%9F%E6%8B%92%E7%BB%9D"><span class="toc-number">1.7.4.</span> <span class="toc-text">4. 防火墙的“默认拒绝”要真拒绝</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#5-%E7%BB%99%E8%87%AA%E5%B7%B1%E7%95%99%E5%90%8E%E8%B7%AF"><span class="toc-number">1.7.5.</span> <span class="toc-text">5. 给自己留后路</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#6-%E7%9B%91%E6%8E%A7%E3%80%81%E5%91%8A%E8%AD%A6%E3%80%81%E8%A1%A5%E4%B8%81%E5%92%8C%E5%AF%86%E9%92%A5%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F"><span class="toc-number">1.7.6.</span> <span class="toc-text">6. 监控、告警、补丁和密钥生命周期</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#7-%E8%BF%99%E5%A5%97%E6%96%B9%E6%A1%88%E9%80%82%E5%90%88%E8%B0%81%EF%BC%8C%E4%B8%8D%E9%80%82%E5%90%88%E8%B0%81"><span class="toc-number">1.7.7.</span> <span class="toc-text">7. 这套方案适合谁，不适合谁</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%85%AB%E3%80%81%E6%97%A5%E5%B8%B8%E8%BF%90%E7%BB%B4%EF%BC%9A%E5%8A%A0%E4%BA%BA%E3%80%81%E8%B8%A2%E4%BA%BA%E3%80%81%E6%9F%A5%E7%8A%B6%E6%80%81"><span class="toc-number">1.8.</span> <span class="toc-text">八、日常运维：加人、踢人、查状态</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E6%9F%A5%E7%9C%8B%E7%8A%B6%E6%80%81"><span class="toc-number">1.8.1.</span> <span class="toc-text">查看状态</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E6%B7%BB%E5%8A%A0%E4%B8%80%E5%8F%B0%E6%96%B0%E8%AE%BE%E5%A4%87"><span class="toc-number">1.8.2.</span> <span class="toc-text">添加一台新设备</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%90%8A%E9%94%80%E4%B8%80%E5%8F%B0%E8%AE%BE%E5%A4%87"><span class="toc-number">1.8.3.</span> <span class="toc-text">吊销一台设备</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E6%83%B3%E6%94%B9%E5%90%8D%E6%88%96%E6%94%B9%E7%AB%AF%E5%8F%A3"><span class="toc-number">1.8.4.</span> <span class="toc-text">想改名或改端口</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B9%9D%E3%80%81%E8%B8%A9%E5%9D%91%E8%AE%B0%E5%BD%95%EF%BC%9A%E8%BF%99%E4%BA%9B%E9%97%AE%E9%A2%98%E6%88%91%E8%B8%A9%E8%BF%87%E6%88%96%E8%A7%81%E5%88%AB%E4%BA%BA%E8%B8%A9%E8%BF%87"><span class="toc-number">1.9.</span> <span class="toc-text">九、踩坑记录：这些问题我踩过或见别人踩过</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E3%80%81%E5%86%99%E5%9C%A8%E6%9C%80%E5%90%8E"><span class="toc-number">1.10.</span> <span class="toc-text">十、写在最后</span></a></li></ol></li></ol></div></div><div class="card-widget card-recent-post"><div class="item-headline"><i class="fas fa-history"></i><span>最新文章</span></div><div class="aside-list"><div class="aside-list-item"><a class="thumbnail" href="/2026/12/25/WireGuard%E5%AE%9D%E5%A1%94%E9%9D%A2%E6%9D%BF%E9%9A%90%E8%97%8F%E5%85%AC%E7%BD%91%E5%85%A5%E5%8F%A3/" title="把宝塔面板藏进 VPN：用 WireGuard 搭一个只有自己能进的运维入口"><img src="/img/post/wireguard-cover.png" onerror="this.onerror=null;this.src='/img/404.jpg'" alt="把宝塔面板藏进 VPN：用 WireGuard 搭一个只有自己能进的运维入口"/></a><div class="content"><a class="title" href="/2026/12/25/WireGuard%E5%AE%9D%E5%A1%94%E9%9D%A2%E6%9D%BF%E9%9A%90%E8%97%8F%E5%85%AC%E7%BD%91%E5%85%A5%E5%8F%A3/" title="把宝塔面板藏进 VPN：用 WireGuard 搭一个只有自己能进的运维入口">把宝塔面板藏进 VPN：用 WireGuard 搭一个只有自己能进的运维入口</a><time datetime="2026-12-25T11:05:00.000Z" title="发表于 2026-12-25 19:05:00">2026-12-25</time></div></div><div class="aside-list-item"><a class="thumbnail" href="/2026/08/26/%E4%BC%9A%E5%91%98%E6%8B%89%E6%96%B0%E5%BC%95%E5%8F%91%E6%95%B4%E6%9D%A1%E9%93%BE%E5%8D%87%E7%BA%A7/" title="会员拉新引发整条链升级？我把判定从 O(N²) 优化到 O(1)"><img src="/img/post/member-upgrade.png" onerror="this.onerror=null;this.src='/img/404.jpg'" alt="会员拉新引发整条链升级？我把判定从 O(N²) 优化到 O(1)"/></a><div class="content"><a class="title" href="/2026/08/26/%E4%BC%9A%E5%91%98%E6%8B%89%E6%96%B0%E5%BC%95%E5%8F%91%E6%95%B4%E6%9D%A1%E9%93%BE%E5%8D%87%E7%BA%A7/" title="会员拉新引发整条链升级？我把判定从 O(N²) 优化到 O(1)">会员拉新引发整条链升级？我把判定从 O(N²) 优化到 O(1)</a><time datetime="2026-08-26T13:53:13.000Z" title="发表于 2026-08-26 21:53:13">2026-08-26</time></div></div><div class="aside-list-item"><a class="thumbnail" href="/2026/08/02/Spring-Boot%E5%AF%B9%E6%8E%A5%E9%98%BF%E9%87%8C%E4%BA%91OSS%E4%BB%8E%E9%9B%B6%E5%88%B0%E8%83%BD%E8%B7%91/" title="Spring-Boot对接阿里云OSS从零到能跑"><img src="/img/404.jpg" onerror="this.onerror=null;this.src='/img/404.jpg'" alt="Spring-Boot对接阿里云OSS从零到能跑"/></a><div class="content"><a class="title" href="/2026/08/02/Spring-Boot%E5%AF%B9%E6%8E%A5%E9%98%BF%E9%87%8C%E4%BA%91OSS%E4%BB%8E%E9%9B%B6%E5%88%B0%E8%83%BD%E8%B7%91/" title="Spring-Boot对接阿里云OSS从零到能跑">Spring-Boot对接阿里云OSS从零到能跑</a><time datetime="2026-08-02T15:48:53.000Z" title="发表于 2026-08-02 23:48:53">2026-08-02</time></div></div><div class="aside-list-item"><a class="thumbnail" href="/2026/08/02/Spring-Boot%E5%AF%B9%E6%8E%A5MinIO%E8%87%AA%E5%BB%BA%E5%AF%B9%E8%B1%A1%E5%AD%98%E5%82%A8%E4%BB%8E%E9%9B%B6%E5%88%B0%E8%83%BD%E8%B7%91/" title="Spring-Boot对接MinIO自建对象存储从零到能跑"><img src="/img/404.jpg" onerror="this.onerror=null;this.src='/img/404.jpg'" alt="Spring-Boot对接MinIO自建对象存储从零到能跑"/></a><div class="content"><a class="title" href="/2026/08/02/Spring-Boot%E5%AF%B9%E6%8E%A5MinIO%E8%87%AA%E5%BB%BA%E5%AF%B9%E8%B1%A1%E5%AD%98%E5%82%A8%E4%BB%8E%E9%9B%B6%E5%88%B0%E8%83%BD%E8%B7%91/" title="Spring-Boot对接MinIO自建对象存储从零到能跑">Spring-Boot对接MinIO自建对象存储从零到能跑</a><time datetime="2026-08-02T15:48:25.000Z" title="发表于 2026-08-02 23:48:25">2026-08-02</time></div></div><div class="aside-list-item"><a class="thumbnail" href="/2026/07/29/uniapp%20SurfaceView%E5%B1%82%E7%BA%A7%E5%8F%A0%E5%8A%A0/" title="uniapp SurfaceView层级叠加"><img src="/img/404.jpg" onerror="this.onerror=null;this.src='/img/404.jpg'" alt="uniapp SurfaceView层级叠加"/></a><div class="content"><a class="title" href="/2026/07/29/uniapp%20SurfaceView%E5%B1%82%E7%BA%A7%E5%8F%A0%E5%8A%A0/" title="uniapp SurfaceView层级叠加">uniapp SurfaceView层级叠加</a><time datetime="2026-07-29T12:49:44.000Z" title="发表于 2026-07-29 20:49:44">2026-07-29</time></div></div></div></div></div></div></main><footer id="footer"><div id="footer-wrap"><div class="copyright">&copy;2020 - 2026 By 曦辰</div><div class="framework-info"><span>框架 </span><a target="_blank" rel="noopener" href="https://hexo.io">Hexo</a><span class="footer-separator">|</span><span>主题 </span><a target="_blank" rel="noopener" href="https://github.com/jerryc127/hexo-theme-butterfly">Butterfly</a></div><div class="footer_custom_text"><img src=""><a href="https://beian.miit.gov.cn/#/Integrated/index"  style="color:white" target="_blank"></a> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <a href="https://beian.mps.gov.cn/#/query/webSearch?code=45050002000132"  style="color:white" target="_blank"></a></div></div></footer></div><div id="rightside"><div id="rightside-config-hide"><button id="readmode" type="button" title="阅读模式"><i class="fas fa-book-open"></i></button><button id="darkmode" type="button" title="浅色和深色模式转换"><i class="fas fa-adjust"></i></button><button id="hide-aside-btn" type="button" title="单栏和双栏切换"><i class="fas fa-arrows-alt-h"></i></button></div><div id="rightside-config-show"><button id="rightside_config" type="button" title="设置"><i class="fas fa-cog fa-spin"></i></button><button class="close" id="mobile-toc-button" type="button" title="目录"><i class="fas fa-list-ul"></i></button><button id="go-up" type="button" title="回到顶部"><i class="fas fa-arrow-up"></i></button></div></div><div id="local-search"><div class="search-dialog"><nav class="search-nav"><span class="search-dialog-title">搜索</span><span id="loading-status"></span><button class="search-close-button"><i class="fas fa-times"></i></button></nav><div class="is-center" id="loading-database"><i class="fas fa-spinner fa-pulse"></i><span>  数据库加载中</span></div><div class="search-wrap"><div id="local-search-input"><div class="local-search-box"><input class="local-search-box--input" placeholder="搜索文章" type="text"/></div></div><hr/><div id="local-search-results"></div></div></div><div id="search-mask"></div></div><div><script src="/js/utils.js"></script><script src="/js/main.js"></script><script src="https://cdn.jsdelivr.net/npm/@fancyapps/ui/dist/fancybox.umd.min.js"></script><script src="/js/search/local-search.js"></script><div class="js-pjax"><script>(() => {
+  const $mermaidWrap = document.querySelectorAll('#article-container .mermaid-wrap')
+  if ($mermaidWrap.length) {
+    window.runMermaid = () => {
+      window.loadMermaid = true
+      const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'default'
+
+      Array.from($mermaidWrap).forEach((item, index) => {
+        const mermaidSrc = item.firstElementChild
+        const mermaidThemeConfig = '%%{init:{ \'theme\':\'' + theme + '\'}}%%\n'
+        const mermaidID = 'mermaid-' + index
+        const mermaidDefinition = mermaidThemeConfig + mermaidSrc.textContent
+        mermaid.mermaidAPI.render(mermaidID, mermaidDefinition, (svgCode) => {
+          mermaidSrc.insertAdjacentHTML('afterend', svgCode)
+        })
+      })
+    }
+
+    const loadMermaid = () => {
+      window.loadMermaid ? runMermaid() : getScript('https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js').then(runMermaid)
+    }
+
+    window.pjax ? loadMermaid() : document.addEventListener('DOMContentLoaded', loadMermaid)
+  }
+})()</script></div><script defer="defer" id="fluttering_ribbon" mobile="true" src="https://cdn.jsdelivr.net/npm/butterfly-extsrc/dist/canvas-fluttering-ribbon.min.js"></script><script async data-pjax src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script></div></body></html>
