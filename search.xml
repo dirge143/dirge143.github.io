@@ -113,9 +113,9 @@
       
         <tags>
             
-            <tag> MinIO </tag>
-            
             <tag> Spring Boot </tag>
+            
+            <tag> MinIO </tag>
             
             <tag> 对象存储 </tag>
             
@@ -400,9 +400,9 @@
       
         <tags>
             
-            <tag> Spring Boot </tag>
-            
             <tag> Maven </tag>
+            
+            <tag> Spring Boot </tag>
             
         </tags>
       
